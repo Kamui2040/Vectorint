@@ -5,7 +5,6 @@ import io.github.kamui2040.vectorint.core.ActivityId
 import io.github.kamui2040.vectorint.core.ActivityState
 import io.github.kamui2040.vectorint.core.BudgetMonth
 import io.github.kamui2040.vectorint.core.CategoryId
-import io.github.kamui2040.vectorint.core.CustomCategory
 import io.github.kamui2040.vectorint.core.Direction
 import io.github.kamui2040.vectorint.core.Money
 import io.github.kamui2040.vectorint.core.Tag
@@ -20,44 +19,6 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
-
-internal sealed interface ActivityHistoryUiState {
-    data object Loading : ActivityHistoryUiState
-
-    data object Empty : ActivityHistoryUiState
-
-    data class Ready(
-        val items: List<ActivityHistoryItemUi>,
-        val customCategories: List<CustomCategory> = emptyList(),
-    ) : ActivityHistoryUiState
-
-    data object LoadFailed : ActivityHistoryUiState
-}
-
-internal data class ActivityHistoryItemUi(
-    val id: ActivityId,
-    val name: String,
-    val direction: Direction,
-    val amount: String,
-    val timing: ActivityTimingUi,
-    val accountName: String = "Main",
-    val categoryId: CategoryId? = null,
-    val tags: List<String> = emptyList(),
-)
-
-internal sealed interface ActivityTimingUi {
-    data class PlannedDate(
-        val date: String,
-    ) : ActivityTimingUi
-
-    data class PlannedMonth(
-        val month: String,
-    ) : ActivityTimingUi
-
-    data class ConfirmedDate(
-        val date: String,
-    ) : ActivityTimingUi
-}
 
 internal interface ActivityDisplayFormatter {
     fun formatMoney(money: Money): String
@@ -125,6 +86,12 @@ internal class ActivityHistoryLoader(
                                     accountName = checkNotNull(accountNames[activity.accountId]),
                                     categoryId = activity.categoryId,
                                     tags = activity.tags.toSortedLabels(),
+                                    dateStart = activity.historyDate(zoneId),
+                                    dateEnd = if (activity.bookedAt == null && activity.expectedOn == null) {
+                                        activity.budgetMonth.value.atEndOfMonth()
+                                    } else {
+                                        activity.historyDate(zoneId)
+                                    },
                                 )
                             },
                     customCategories = budgetRepository.loadCustomCategories(),

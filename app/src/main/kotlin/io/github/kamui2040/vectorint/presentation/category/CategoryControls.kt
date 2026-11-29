@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -262,6 +263,7 @@ private fun CategoryLibraryList(
     enabled: Boolean,
     onSelect: (CategoryId?) -> Unit,
     onAdd: () -> Unit,
+    onParent: (CategoryId) -> Unit,
     onDelete: (CustomCategory) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -278,12 +280,12 @@ private fun CategoryLibraryList(
         onClick = { onSelect(null) },
     )
     Text(stringResource(R.string.category_common), fontWeight = FontWeight.SemiBold)
-    PredefinedCategory.entries.forEach { category ->
+    PredefinedCategory.entries.filter { it.parentId == null }.forEach { category ->
         CategoryOptionRow(
             info = categoryInfo(category.id, customCategories),
-            selected = selectedCategoryId == category.id,
+            selected = PredefinedCategory.rootId(selectedCategoryId) == category.id,
             enabled = enabled,
-            onClick = { onSelect(category.id) },
+            onClick = { onParent(category.id) },
         )
     }
     Text(stringResource(R.string.category_custom), fontWeight = FontWeight.SemiBold)
@@ -314,6 +316,7 @@ private fun CategoryPickerDialog(
     onDismiss: () -> Unit,
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
+    var parentIdValue by rememberSaveable { mutableStateOf<String?>(null) }
     var nameInput by rememberSaveable { mutableStateOf("") }
     var selectedIconName by rememberSaveable { mutableStateOf(CategoryIcon.OTHER.name) }
     var issue by remember { mutableStateOf<CategoryMutationResult?>(null) }
@@ -335,8 +338,9 @@ private fun CategoryPickerDialog(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 8.dp,
             ) {
+                val pageScroll = key(adding, parentIdValue) { rememberScrollState() }
                 Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+                    modifier = Modifier.verticalScroll(pageScroll).padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     if (adding) {
@@ -370,6 +374,32 @@ private fun CategoryPickerDialog(
                                 issue = null
                             },
                         )
+                    } else if (parentIdValue != null) {
+                        val parentId = CategoryId(checkNotNull(parentIdValue))
+                        TextButton(onClick = { parentIdValue = null }) {
+                            Text(stringResource(R.string.entry_back))
+                        }
+                        Text(
+                            text = categoryInfo(parentId, customCategories).name,
+                            modifier = Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.headlineMedium,
+                        )
+                        val parent = categoryInfo(parentId, customCategories)
+                        CategoryOptionRow(
+                            info = parent.copy(name = stringResource(R.string.category_use_parent, parent.name)),
+                            selected = selectedCategoryId == parentId,
+                            enabled = !busy,
+                            onClick = { onSelect(parentId) },
+                        )
+                        Text(stringResource(R.string.category_subcategories), fontWeight = FontWeight.SemiBold)
+                        PredefinedCategory.childrenOf(parentId).forEach { child ->
+                            CategoryOptionRow(
+                                info = categoryInfo(child.id, customCategories, includeParent = false),
+                                selected = selectedCategoryId == child.id,
+                                enabled = !busy,
+                                onClick = { onSelect(child.id) },
+                            )
+                        }
                     } else {
                         CategoryLibraryList(
                             selectedCategoryId = selectedCategoryId,
@@ -377,6 +407,7 @@ private fun CategoryPickerDialog(
                             enabled = !busy,
                             onSelect = onSelect,
                             onAdd = { adding = true },
+                            onParent = { parentIdValue = it.value },
                             onDelete = { pendingDelete = it },
                             onDismiss = onDismiss,
                         )
