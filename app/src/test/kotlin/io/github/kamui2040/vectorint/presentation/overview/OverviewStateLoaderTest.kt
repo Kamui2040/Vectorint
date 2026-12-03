@@ -95,6 +95,25 @@ class OverviewStateLoaderTest {
         }
 
     @Test
+    fun categoryDetailsUseTheSameExpensesAsTheParentTotal() =
+        runBlocking {
+            val rent = activity("rent", 10_000, Direction.EXPENSE, PredefinedCategory.RENT.id)
+                .copy(name = "Rent", expectedOn = LocalDate.of(2026, 9, 5))
+            val repair = activity("repair", 2_000, Direction.EXPENSE, PredefinedCategory.HOME_REPAIRS.id)
+                .copy(name = "Repair", state = ActivityState.CONFIRMED, bookedAt = Instant.parse("2026-09-10T12:00:00Z"))
+            val direct = activity("direct", 3_000, Direction.EXPENSE, PredefinedCategory.HOUSING.id)
+                .copy(name = "Other housing")
+            val income = activity("income", 50_000, Direction.INCOME, PredefinedCategory.RENT.id)
+            val state = loader(snapshot(rent, repair, direct, income)).load() as OverviewUiState.Ready
+            val slice = state.slices.single()
+            assertEquals(PredefinedCategory.HOUSING.id, slice.categoryId)
+            assertEquals("EUR:15000", slice.amount)
+            assertEquals(listOf("Repair", "Rent", "Other housing"), slice.activities.map { it.name })
+            assertEquals(listOf("2026-09-10", "2026-09-05", "month:2026-09"), slice.activities.map { it.date })
+            assertEquals(listOf("EUR:2000", "EUR:10000", "EUR:3000"), slice.activities.map { it.amount })
+        }
+
+    @Test
     fun futureMonthPreviewsRecurringExpensesWithoutPersistingThem() =
         runBlocking {
             val october = BudgetMonth(YearMonth.of(2026, 10))
@@ -287,6 +306,8 @@ private class FakeOverviewValueFormatter : OverviewValueFormatter {
     override fun formatMoney(money: Money): String = (money.currency.value + ":" + money.minorUnits).also(formattedMoney::add)
 
     override fun formatMonth(month: BudgetMonth): String = "month:" + month.value
+
+    override fun formatDate(date: LocalDate): String = date.toString()
 
     override fun formatShare(
         part: Money,

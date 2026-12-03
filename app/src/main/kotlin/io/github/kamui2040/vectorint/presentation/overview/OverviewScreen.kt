@@ -2,6 +2,7 @@ package io.github.kamui2040.vectorint.presentation.overview
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -29,6 +33,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,6 +54,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.kamui2040.vectorint.R
+import io.github.kamui2040.vectorint.core.ActivityState
+import io.github.kamui2040.vectorint.core.CategoryId
+import io.github.kamui2040.vectorint.core.CustomCategory
 import io.github.kamui2040.vectorint.presentation.category.categoryInfo
 import io.github.kamui2040.vectorint.presentation.category.imageVector
 import io.github.kamui2040.vectorint.presentation.component.MonthBrowser
@@ -236,13 +248,23 @@ private fun OverviewReady(state: OverviewUiState.Ready) {
                 Column {
                     state.slices.forEachIndexed { index, slice ->
                         val info = categoryInfo(slice.categoryId, state.customCategories)
-                        OverviewLegendRow(
-                            name = info.name,
-                            icon = info.icon.imageVector(),
-                            amount = slice.amount,
-                            share = slice.share,
-                            color = sliceColors[index % sliceColors.size],
-                        )
+                        key(state.monthLabel, slice.categoryId?.value) {
+                            var expanded by rememberSaveable { mutableStateOf(false) }
+                            OverviewLegendRow(
+                                name = info.name,
+                                icon = info.icon.imageVector(),
+                                amount = slice.amount,
+                                share = slice.share,
+                                color = sliceColors[index % sliceColors.size],
+                                expanded = expanded,
+                                onToggle = { expanded = !expanded },
+                            )
+                            if (expanded) {
+                                slice.activities.forEach { activity ->
+                                    OverviewActivityRow(activity, slice.categoryId, state.customCategories)
+                                }
+                            }
+                        }
                         if (index != state.slices.lastIndex) {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
@@ -294,11 +316,15 @@ private fun OverviewLegendRow(
     amount: String,
     share: String,
     color: Color,
+    expanded: Boolean,
+    onToggle: () -> Unit,
 ) {
+    val toggleLabel = stringResource(if (expanded) R.string.overview_collapse else R.string.overview_expand)
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .clickable(onClickLabel = toggleLabel, onClick = onToggle)
                 .semantics(mergeDescendants = true) {}
                 .padding(vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -337,6 +363,50 @@ private fun OverviewLegendRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Icon(
+            if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+            contentDescription = null,
+        )
+    }
+}
+
+@Composable
+private fun OverviewActivityRow(
+    activity: OverviewActivityUi,
+    rootId: CategoryId?,
+    customCategories: List<CustomCategory>,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, top = 8.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = activity.name.ifBlank { stringResource(R.string.activity_unnamed) },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (activity.categoryId != rootId) {
+                Text(
+                    categoryInfo(activity.categoryId, customCategories, includeParent = false).name,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                stringResource(
+                    if (activity.state == ActivityState.CONFIRMED) {
+                        R.string.activity_timing_confirmed
+                    } else {
+                        R.string.activity_timing_planned_date
+                    },
+                    activity.date,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(activity.amount, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
     }
 }
 

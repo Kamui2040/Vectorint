@@ -71,6 +71,7 @@ import io.github.kamui2040.vectorint.presentation.tag.TagSummary
 import io.github.kamui2040.vectorint.presentation.tag.rememberTagState
 import io.github.kamui2040.vectorint.presentation.theme.directionColors
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 @Composable
 internal fun ActivityHistoryRoute(
@@ -105,6 +106,18 @@ internal fun ActivityHistoryScreen(
     onAddActivity: () -> Unit,
     onRetry: () -> Unit,
 ) {
+    var categoryKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var directionName by rememberSaveable { mutableStateOf<String?>(null) }
+    var fromDate by rememberSaveable { mutableStateOf<String?>(null) }
+    var toDate by rememberSaveable { mutableStateOf<String?>(null) }
+    var tags by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    val filters = HistoryFilters(
+        categoryKey = categoryKey,
+        direction = directionName?.let(Direction::valueOf),
+        from = fromDate?.let(LocalDate::parse),
+        to = toDate?.let(LocalDate::parse),
+        tags = tags.toSet(),
+    )
     val screenTitle = stringResource(R.string.activity_history_title)
     Surface(
         modifier =
@@ -178,8 +191,32 @@ internal fun ActivityHistoryScreen(
                             Text(stringResource(R.string.home_add_activity))
                         }
                     }
+                    item {
+                        HistoryFilterControls(
+                            filters = filters,
+                            items = state.items,
+                            customCategories = state.customCategories,
+                            onChange = { updated ->
+                                categoryKey = updated.categoryKey
+                                directionName = updated.direction?.name
+                                fromDate = updated.from?.toString()
+                                toDate = updated.to?.toString()
+                                tags = ArrayList(updated.tags)
+                            },
+                        )
+                    }
+                    val matchingItems = state.items.filter(filters::matches)
+                    if (matchingItems.isEmpty()) {
+                        item {
+                            Text(
+                                text = stringResource(R.string.history_no_matches),
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                    }
                     items(
-                        items = state.items,
+                        items = matchingItems,
                         key = { item -> item.id.value },
                     ) { item ->
                         ActivityHistoryCard(

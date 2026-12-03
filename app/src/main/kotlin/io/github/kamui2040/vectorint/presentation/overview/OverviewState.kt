@@ -3,6 +3,7 @@ package io.github.kamui2040.vectorint.presentation.overview
 import io.github.kamui2040.vectorint.core.ActivityEntry
 import io.github.kamui2040.vectorint.core.ActivityId
 import io.github.kamui2040.vectorint.core.ActivitySource
+import io.github.kamui2040.vectorint.core.ActivityState
 import io.github.kamui2040.vectorint.core.BudgetMonth
 import io.github.kamui2040.vectorint.core.CategoryId
 import io.github.kamui2040.vectorint.core.CustomCategory
@@ -13,6 +14,7 @@ import io.github.kamui2040.vectorint.core.PredefinedCategory
 import io.github.kamui2040.vectorint.core.RecurringItemId
 import io.github.kamui2040.vectorint.core.RecurringOccurrenceGenerator
 import io.github.kamui2040.vectorint.core.UnsafeReason
+import io.github.kamui2040.vectorint.core.isOverviewExpense
 import io.github.kamui2040.vectorint.data.BudgetRepository
 import io.github.kamui2040.vectorint.data.RecurringOccurrenceUpdater
 import io.github.kamui2040.vectorint.presentation.format.RegionalFormatter
@@ -27,6 +29,15 @@ internal data class OverviewSliceUi(
     val amount: String,
     val share: String,
     val fraction: Float,
+    val activities: List<OverviewActivityUi> = emptyList(),
+)
+
+internal data class OverviewActivityUi(
+    val name: String,
+    val amount: String,
+    val date: String,
+    val state: ActivityState,
+    val categoryId: CategoryId?,
 )
 
 internal sealed interface OverviewUiState {
@@ -66,6 +77,8 @@ internal interface OverviewValueFormatter {
 
     fun formatMonth(month: BudgetMonth): String
 
+    fun formatDate(date: LocalDate): String
+
     fun formatShare(
         part: Money,
         total: Money,
@@ -78,6 +91,8 @@ internal class RegionalOverviewValueFormatter(
     override fun formatMoney(money: Money): String = regionalFormatter.formatMoney(money)
 
     override fun formatMonth(month: BudgetMonth): String = regionalFormatter.formatMonth(month)
+
+    override fun formatDate(date: LocalDate): String = regionalFormatter.formatDate(date)
 
     override fun formatShare(
         part: Money,
@@ -144,6 +159,17 @@ internal class OverviewStateLoader(
                 if (result.total.minorUnits == 0L) {
                     OverviewUiState.Empty(monthLabel)
                 } else {
+                    val detailsByCategory =
+                        activities
+                            .filter { it.isOverviewExpense(month) }
+                            .sortedWith(
+                                compareByDescending<ActivityEntry> {
+                                    it.bookedAt?.atZone(clock.zone)?.toLocalDate()
+                                        ?: it.expectedOn
+                                        ?: it.budgetMonth.value.atDay(1)
+                                }.thenByDescending { it.bookedAt }
+                                    .thenBy { it.id.value },
+                            ).groupBy { PredefinedCategory.rootId(it.categoryId) }
                     OverviewUiState.Ready(
                         monthLabel = monthLabel,
                         totalExpenses = formatter.formatMoney(result.total),
@@ -158,6 +184,17 @@ internal class OverviewStateLoader(
                                             .toDouble()
                                             .div(result.total.minorUnits)
                                             .toFloat(),
+                                    activities =
+                                        detailsByCategory[category.categoryId].orEmpty().map { entry ->
+                                            val date = entry.bookedAt?.atZone(clock.zone)?.toLocalDate() ?: entry.expectedOn
+                                            OverviewActivityUi(
+                                                name = entry.name,
+                                                amount = formatter.formatMoney(entry.amount),
+                                                date = date?.let(formatter::formatDate) ?: formatter.formatMonth(entry.budgetMonth),
+                                                state = entry.state,
+                                                categoryId = entry.categoryId,
+                                            )
+                                        },
                                 )
                             },
                         customCategories = customCategories,

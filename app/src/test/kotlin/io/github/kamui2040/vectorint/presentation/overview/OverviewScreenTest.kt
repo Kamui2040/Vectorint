@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import io.github.kamui2040.vectorint.core.ActivityState
 import io.github.kamui2040.vectorint.core.CategoryIcon
 import io.github.kamui2040.vectorint.core.CategoryId
 import io.github.kamui2040.vectorint.core.CustomCategory
@@ -52,6 +53,9 @@ class OverviewScreenTest {
                                         amount = "€600.00",
                                         share = "66.7%",
                                         fraction = 2f / 3f,
+                                        activities = listOf(
+                                            OverviewActivityUi("Apartment rent", "€600.00", "Sep 5, 2026", ActivityState.CONFIRMED, PredefinedCategory.RENT.id),
+                                        ),
                                     ),
                                     OverviewSliceUi(
                                         categoryId = customCategory.id,
@@ -88,6 +92,12 @@ class OverviewScreenTest {
         compose.onNodeWithText("27.8%").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("€50.00").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("5.6%").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Apartment rent").assertDoesNotExist()
+        compose.onNodeWithText("Housing").performScrollTo().performClick()
+        compose.onNodeWithText("Apartment rent").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Confirmed on Sep 5, 2026").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Housing").performScrollTo().performClick()
+        compose.onNodeWithText("Apartment rent").assertDoesNotExist()
     }
 
     @Test
