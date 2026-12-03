@@ -1,5 +1,7 @@
 # Vectorint
 
+This branch documents the earlier category hierarchy and History filter preview. The Expenses Only branch subsequently expanded these features and added reports. For consolidated versions, see the [default branch](https://github.com/amanfucci/Vectorint/tree/main) and the [fork releases](https://github.com/amanfucci/Vectorint/releases).
+
 Vectorint is a local-first Android budgeting companion focused on one clear
 answer: **How much can I safely spend right now?**
 
